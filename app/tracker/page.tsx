@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Trash2, Plus, Calendar, Clock, Target, TrendingUp } from "lucide-react"
+import { Trash2, Plus, Calendar, Clock, Target, TrendingUp, User, Lightbulb } from "lucide-react"
 
 interface WorkoutEntry {
   id: string
@@ -27,6 +27,22 @@ interface WorkoutStats {
   favoriteExercise: string
 }
 
+interface UserProfile {
+  weight: number
+  height: number
+  bmi: number
+  healthIssues: string
+  fitnessGoal: string
+}
+
+interface WorkoutRecommendation {
+  category: string
+  duration: number
+  frequency: string
+  exercises: string[]
+  notes: string
+}
+
 export default function TrackerPage() {
   const [workouts, setWorkouts] = useState<WorkoutEntry[]>([])
   const [newWorkout, setNewWorkout] = useState({
@@ -44,6 +60,16 @@ export default function TrackerPage() {
     favoriteExercise: "",
   })
 
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null)
+  const [showProfileForm, setShowProfileForm] = useState(false)
+  const [profileForm, setProfileForm] = useState({
+    weight: "",
+    height: "",
+    healthIssues: "",
+    fitnessGoal: "",
+  })
+  const [recommendations, setRecommendations] = useState<WorkoutRecommendation[]>([])
+
   // Load workouts from localStorage on component mount
   useEffect(() => {
     const savedWorkouts = localStorage.getItem("fitlife-workouts")
@@ -51,6 +77,13 @@ export default function TrackerPage() {
       const parsedWorkouts = JSON.parse(savedWorkouts)
       setWorkouts(parsedWorkouts)
       calculateStats(parsedWorkouts)
+    }
+
+    const savedProfile = localStorage.getItem("fitlife-user-profile")
+    if (savedProfile) {
+      const parsedProfile = JSON.parse(savedProfile)
+      setUserProfile(parsedProfile)
+      generateRecommendations(parsedProfile)
     }
   }, [])
 
@@ -96,6 +129,171 @@ export default function TrackerPage() {
     })
   }
 
+  const calculateBMI = (weight: number, height: number): number => {
+    const heightInMeters = height / 100
+    return Number.parseFloat((weight / (heightInMeters * heightInMeters)).toFixed(1))
+  }
+
+  const saveUserProfile = () => {
+    const weight = Number.parseFloat(profileForm.weight)
+    const height = Number.parseFloat(profileForm.height)
+
+    if (!weight || !height || weight <= 0 || height <= 0) {
+      alert("Please enter valid weight and height values")
+      return
+    }
+
+    const bmi = calculateBMI(weight, height)
+
+    const profile: UserProfile = {
+      weight,
+      height,
+      bmi,
+      healthIssues: profileForm.healthIssues,
+      fitnessGoal: profileForm.fitnessGoal,
+    }
+
+    setUserProfile(profile)
+    localStorage.setItem("fitlife-user-profile", JSON.stringify(profile))
+    generateRecommendations(profile)
+    setShowProfileForm(false)
+  }
+
+  const generateRecommendations = (profile: UserProfile) => {
+    const recs: WorkoutRecommendation[] = []
+    const goal = profile.fitnessGoal.toLowerCase()
+    const bmi = profile.bmi
+    const hasHealthIssues = profile.healthIssues.trim().length > 0
+
+    // Determine intensity based on BMI and health issues
+    const isOverweight = bmi > 25
+    const isUnderweight = bmi < 18.5
+    const needsLowImpact = hasHealthIssues || isOverweight
+
+    // Weight Loss Goal
+    if (goal.includes("weight loss") || goal.includes("lose weight") || goal.includes("fat loss")) {
+      recs.push({
+        category: "Cardio",
+        duration: needsLowImpact ? 30 : 45,
+        frequency: "5-6 times per week",
+        exercises: needsLowImpact
+          ? ["Brisk Walking", "Swimming", "Cycling", "Elliptical"]
+          : ["Running", "Jump Rope", "Burpees", "Mountain Climbers"],
+        notes: needsLowImpact
+          ? "Start with low-impact cardio to protect joints. Gradually increase intensity."
+          : "High-intensity cardio combined with strength training for optimal fat loss.",
+      })
+
+      recs.push({
+        category: "HIIT",
+        duration: 20,
+        frequency: "3 times per week",
+        exercises: ["Jumping Jacks", "High Knees", "Squat Jumps", "Plank"],
+        notes: "Short, intense workouts to boost metabolism. Rest 1-2 days between sessions.",
+      })
+    }
+
+    // Muscle Gain Goal
+    if (goal.includes("muscle") || goal.includes("gain") || goal.includes("bulk") || goal.includes("strength")) {
+      recs.push({
+        category: "Gym",
+        duration: 60,
+        frequency: "4-5 times per week",
+        exercises: ["Bench Press", "Squats", "Deadlifts", "Pull-ups", "Shoulder Press"],
+        notes: "Focus on progressive overload. Increase weight gradually. Ensure proper form.",
+      })
+
+      if (isUnderweight) {
+        recs.push({
+          category: "Gym",
+          duration: 45,
+          frequency: "Daily",
+          exercises: ["Compound Movements", "Dumbbell Exercises", "Resistance Training"],
+          notes: "Combine with high-calorie diet. Focus on compound movements for mass gain.",
+        })
+      }
+    }
+
+    // Flexibility/Wellness Goal
+    if (
+      goal.includes("flexibility") ||
+      goal.includes("wellness") ||
+      goal.includes("stress") ||
+      goal.includes("yoga") ||
+      goal.includes("mobility")
+    ) {
+      recs.push({
+        category: "Yoga",
+        duration: 30,
+        frequency: "Daily or 5-6 times per week",
+        exercises: ["Sun Salutations", "Warrior Poses", "Downward Dog", "Child's Pose", "Meditation"],
+        notes: "Improves flexibility, reduces stress, and enhances mind-body connection.",
+      })
+    }
+
+    // General Fitness Goal
+    if (
+      goal.includes("fitness") ||
+      goal.includes("health") ||
+      goal.includes("general") ||
+      goal.includes("maintain") ||
+      recs.length === 0
+    ) {
+      recs.push({
+        category: "Gym",
+        duration: 45,
+        frequency: "3-4 times per week",
+        exercises: ["Squats", "Push-ups", "Lunges", "Planks", "Rows"],
+        notes: "Balanced routine for overall fitness. Mix strength and cardio.",
+      })
+
+      recs.push({
+        category: "Cardio",
+        duration: 30,
+        frequency: "3 times per week",
+        exercises: ["Jogging", "Cycling", "Swimming", "Dancing"],
+        notes: "Maintain cardiovascular health and endurance.",
+      })
+    }
+
+    // Add health-specific recommendations
+    if (hasHealthIssues) {
+      const healthLower = profile.healthIssues.toLowerCase()
+
+      if (healthLower.includes("joint") || healthLower.includes("arthritis") || healthLower.includes("knee")) {
+        recs.push({
+          category: "Yoga",
+          duration: 25,
+          frequency: "4-5 times per week",
+          exercises: ["Gentle Stretching", "Chair Yoga", "Water Aerobics", "Tai Chi"],
+          notes: "Low-impact exercises to improve mobility without stressing joints.",
+        })
+      }
+
+      if (healthLower.includes("back") || healthLower.includes("spine")) {
+        recs.push({
+          category: "Yoga",
+          duration: 20,
+          frequency: "Daily",
+          exercises: ["Cat-Cow Stretch", "Bird Dog", "Pelvic Tilts", "Core Strengthening"],
+          notes: "Focus on core strength and flexibility to support spine health.",
+        })
+      }
+
+      if (healthLower.includes("heart") || healthLower.includes("cardiac") || healthLower.includes("blood pressure")) {
+        recs.push({
+          category: "Cardio",
+          duration: 20,
+          frequency: "5 times per week",
+          exercises: ["Walking", "Light Cycling", "Swimming", "Gentle Aerobics"],
+          notes: "Moderate-intensity cardio. Consult your doctor before starting. Monitor heart rate.",
+        })
+      }
+    }
+
+    setRecommendations(recs)
+  }
+
   const addWorkout = () => {
     if (!newWorkout.exercise.trim()) return
 
@@ -135,6 +333,13 @@ export default function TrackerPage() {
     }
   }
 
+  const getBMICategory = (bmi: number): string => {
+    if (bmi < 18.5) return "Underweight"
+    if (bmi < 25) return "Normal"
+    if (bmi < 30) return "Overweight"
+    return "Obese"
+  }
+
   return (
     <div className="min-h-screen bg-gray-900 text-white">
       <Navbar />
@@ -147,6 +352,170 @@ export default function TrackerPage() {
           </h1>
           <p className="text-gray-300 text-lg">Track your fitness journey and monitor your progress over time.</p>
         </div>
+
+        <Card className="bg-gray-800 border-gray-700 mb-8">
+          <CardHeader>
+            <CardTitle className="text-xl text-white flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <User className="h-5 w-5 text-cyan-400" />
+                Your Profile
+              </span>
+              <Button
+                onClick={() => setShowProfileForm(!showProfileForm)}
+                variant="outline"
+                size="sm"
+                className="border-cyan-600 text-cyan-400 hover:bg-cyan-600 hover:text-white"
+              >
+                {userProfile ? "Edit Profile" : "Set Up Profile"}
+              </Button>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {!userProfile && !showProfileForm && (
+              <div className="text-center py-6 text-gray-400">
+                <User className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                <p className="mb-2">Set up your profile to get personalized workout recommendations!</p>
+                <p className="text-sm">Enter your physical details and fitness goals.</p>
+              </div>
+            )}
+
+            {userProfile && !showProfileForm && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div className="bg-gray-700 p-4 rounded-lg">
+                  <p className="text-sm text-gray-400 mb-1">Weight</p>
+                  <p className="text-xl font-bold text-white">{userProfile.weight} kg</p>
+                </div>
+                <div className="bg-gray-700 p-4 rounded-lg">
+                  <p className="text-sm text-gray-400 mb-1">Height</p>
+                  <p className="text-xl font-bold text-white">{userProfile.height} cm</p>
+                </div>
+                <div className="bg-gray-700 p-4 rounded-lg">
+                  <p className="text-sm text-gray-400 mb-1">BMI</p>
+                  <p className="text-xl font-bold text-white">{userProfile.bmi}</p>
+                  <p className="text-xs text-gray-400 mt-1">{getBMICategory(userProfile.bmi)}</p>
+                </div>
+                <div className="bg-gray-700 p-4 rounded-lg">
+                  <p className="text-sm text-gray-400 mb-1">Health Issues</p>
+                  <p className="text-sm text-white">{userProfile.healthIssues || "None"}</p>
+                </div>
+                <div className="bg-gray-700 p-4 rounded-lg">
+                  <p className="text-sm text-gray-400 mb-1">Fitness Goal</p>
+                  <p className="text-sm text-white">{userProfile.fitnessGoal || "Not set"}</p>
+                </div>
+              </div>
+            )}
+
+            {showProfileForm && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-300 mb-2">Weight (kg) *</label>
+                    <Input
+                      type="number"
+                      placeholder="70"
+                      min="1"
+                      step="0.1"
+                      value={profileForm.weight}
+                      onChange={(e) => setProfileForm((prev) => ({ ...prev, weight: e.target.value }))}
+                      className="bg-gray-700 border-gray-600 text-white placeholder-gray-400"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-300 mb-2">Height (cm) *</label>
+                    <Input
+                      type="number"
+                      placeholder="175"
+                      min="1"
+                      value={profileForm.height}
+                      onChange={(e) => setProfileForm((prev) => ({ ...prev, height: e.target.value }))}
+                      className="bg-gray-700 border-gray-600 text-white placeholder-gray-400"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-300 mb-2">
+                    Health Issues <span className="text-gray-500 text-xs">- Optional</span>
+                  </label>
+                  <Input
+                    placeholder="e.g., Joint pain, back issues, heart condition"
+                    value={profileForm.healthIssues}
+                    onChange={(e) => setProfileForm((prev) => ({ ...prev, healthIssues: e.target.value }))}
+                    className="bg-gray-700 border-gray-600 text-white placeholder-gray-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-300 mb-2">Fitness Goal *</label>
+                  <Input
+                    placeholder="e.g., Weight loss, muscle gain, flexibility, general fitness"
+                    value={profileForm.fitnessGoal}
+                    onChange={(e) => setProfileForm((prev) => ({ ...prev, fitnessGoal: e.target.value }))}
+                    className="bg-gray-700 border-gray-600 text-white placeholder-gray-400"
+                  />
+                </div>
+
+                <div className="flex gap-3 pt-2">
+                  <Button
+                    onClick={saveUserProfile}
+                    className="bg-cyan-600 hover:bg-cyan-700 text-white"
+                    disabled={!profileForm.weight || !profileForm.height || !profileForm.fitnessGoal}
+                  >
+                    Save Profile
+                  </Button>
+                  <Button
+                    onClick={() => setShowProfileForm(false)}
+                    variant="outline"
+                    className="border-gray-600 text-gray-300 hover:bg-gray-700 hover:text-white"
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {recommendations.length > 0 && (
+          <Card className="bg-gradient-to-br from-cyan-900/30 to-gray-800 border-cyan-700 mb-8">
+            <CardHeader>
+              <CardTitle className="text-xl text-white flex items-center gap-2">
+                <Lightbulb className="h-5 w-5 text-yellow-400" />
+                Your Personalized Workout Plan
+              </CardTitle>
+              <p className="text-sm text-gray-300 mt-2">
+                Based on your profile, here are recommended workouts to help you achieve your fitness goals.
+              </p>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {recommendations.map((rec, index) => (
+                  <div key={index} className="bg-gray-800 p-5 rounded-lg border border-gray-700">
+                    <div className="flex items-center justify-between mb-3">
+                      <Badge className={`${getCategoryColor(rec.category)} text-white`}>{rec.category}</Badge>
+                      <span className="text-sm text-gray-400">{rec.frequency}</span>
+                    </div>
+                    <div className="mb-3">
+                      <p className="text-lg font-semibold text-white mb-1">{rec.duration} minutes per session</p>
+                      <p className="text-sm text-gray-300">{rec.notes}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-gray-400 mb-2">Recommended Exercises:</p>
+                      <div className="flex flex-wrap gap-2">
+                        {rec.exercises.map((exercise, idx) => (
+                          <span key={idx} className="text-xs bg-gray-700 text-gray-300 px-2 py-1 rounded">
+                            {exercise}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
